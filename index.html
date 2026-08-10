@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ko" data-bs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>겜팩샵 — Nintendo Switch 게임팩 (WebMCP + MCP 데모)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  :root { --nin: #e60012; }
+  .navbar { background: var(--nin) !important; }
+
+  /* 박스아트 비율이 제각각이라 contain 으로 잘리지 않게 두고 격자 높이만 고정한다 */
+  .cover {
+    width: 100%; aspect-ratio: 3 / 4; object-fit: contain;
+    background: var(--bs-tertiary-bg); border-radius: .375rem;
+  }
+  .sold-out .cover { filter: grayscale(1); opacity: .5; }
+
+  /* 장바구니 줄 썸네일 — 카드와 같은 이미지를 작게 재사용 */
+  .thumb {
+    width: 2.5rem; height: 2.5rem; flex-shrink: 0; object-fit: contain;
+    background: var(--bs-tertiary-bg); border-radius: .25rem;
+  }
+
+  /* --- ① WebMCP(페이지 내 에이전트): 브라우저가 붙여주는 상태를 스타일만 덮어쓴다 --- */
+  form[toolname] { position: relative; }
+
+  /* 알 수 없는 의사클래스는 규칙 전체를 무효화하므로 반드시 단독 규칙으로 둔다 */
+  form:tool-form-active {
+    outline: 3px solid var(--nin);
+    outline-offset: 4px;
+    background-color: #fff5f5;
+  }
+  form:tool-form-active .ai-badge { display: inline-block; }
+
+  :tool-submit-active { animation: aiPulse 1.1s ease-in-out infinite; }
+
+  /* 배지는 실제 엘리먼트 — CSS content 로는 아이콘 폰트와 텍스트를 같이 넣기 어렵다 */
+  .ai-badge {
+    display: none;
+    position: absolute; top: -.8rem; right: .8rem;
+    background: var(--nin); color: #fff;
+    font-size: .72rem; font-weight: 700; letter-spacing: -.02em;
+    padding: .2rem .6rem; border-radius: 99px;
+  }
+
+  /* --- ② 서버측 MCP(외부 에이전트): 의사클래스가 없으니 클래스로 직접 표시 --- */
+  .mcp-touched {
+    outline: 3px solid var(--nin);
+    outline-offset: 4px;
+    border-radius: .375rem;
+    animation: aiPulse 1.1s ease-in-out 3;
+  }
+  @keyframes aiPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(230, 0, 18, .6); }
+    50%      { box-shadow: 0 0 0 .55rem rgba(230, 0, 18, 0); }
+  }
+
+  #toast {
+    position: fixed; top: 1rem; left: 50%; translate: -50% 0; z-index: 1080;
+    background: var(--nin); color: #fff; font-weight: 700; font-size: .85rem;
+    padding: .5rem 1rem; border-radius: 99px; box-shadow: 0 .5rem 1rem rgba(0,0,0,.25);
+    transition: opacity .25s; opacity: 0; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body class="bg-body-tertiary">
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<nav class="navbar navbar-dark mb-4">
+  <div class="container">
+    <span class="navbar-brand fw-bold mb-0">
+      <i class="bi bi-nintendo-switch" aria-hidden="true"></i> 겜팩샵
+    </span>
+    <span class="d-flex gap-2">
+      <span id="sseBadge" class="badge text-bg-light">
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i> 서버 연결 중…
+      </span>
+      <span id="mcpBadge" class="badge text-bg-light">
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i> WebMCP 확인 중…
+      </span>
+    </span>
+  </div>
+</nav>
+
+<main class="container pb-5">
+
+  <div id="mcpHelp" class="alert alert-warning" hidden>
+    <strong>WebMCP를 쓸 수 없습니다.</strong> 사람이 쓰는 쇼핑몰과 서버측 MCP는 그대로 동작합니다.
+    페이지 내 에이전트 연동을 보려면 Chrome 149+ 에서 <code>chrome://flags/#enable-webmcp-testing</code> 를
+    Enabled 로 바꾸고 재시작한 뒤 <code>http://localhost:4173</code> 으로 접속하세요.
+  </div>
+
+  <!-- ▼ 선언형 WebMCP 툴 1: 검색 / 발매일 필터 / 정렬 -->
+  <form id="searchForm" class="card card-body shadow-sm mb-4"
+        data-toolname="search_games"
+        tooldescription="게임팩을 이름·발매일 범위로 검색하고 정렬 순서를 지정한다. 폼이 채워지면 사용자가 검색 버튼을 눌러 확정하며, 그때 결과 목록이 반환된다.">
+    <span class="ai-badge"><i class="bi bi-robot" aria-hidden="true"></i> AI가 입력했습니다 — 확인 후 제출하세요</span>
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md">
+        <label class="form-label small mb-1" for="f-name">
+          <i class="bi bi-tag-fill" aria-hidden="true"></i> 팩 이름
+        </label>
+        <input class="form-control" id="f-name" type="search" name="name" placeholder="예: 젤다"
+               toolparamdescription="게임 제목 부분 일치 검색어(한국어). 전체 목록을 보려면 비워 둔다.">
+      </div>
+      <div class="col-6 col-md-auto">
+        <label class="form-label small mb-1" for="f-after">
+          <i class="bi bi-calendar-event" aria-hidden="true"></i> 발매일 이후
+        </label>
+        <input class="form-control" id="f-after" type="date" name="after"
+               toolparamdescription="이 날짜 이후(포함)에 발매된 게임만. YYYY-MM-DD.">
+      </div>
+      <div class="col-6 col-md-auto">
+        <label class="form-label small mb-1" for="f-before">
+          <i class="bi bi-calendar-event" aria-hidden="true"></i> 발매일 이전
+        </label>
+        <input class="form-control" id="f-before" type="date" name="before"
+               toolparamdescription="이 날짜 이전(포함)에 발매된 게임만. YYYY-MM-DD.">
+      </div>
+      <div class="col-8 col-md-auto">
+        <label class="form-label small mb-1" for="f-sort">
+          <i class="bi bi-sort-down" aria-hidden="true"></i> 정렬
+        </label>
+        <select class="form-select" id="f-sort" name="sort"
+                toolparamdescription="정렬 기준. newest=최신순, oldest=오래된순, price_asc=가격 낮은순, price_desc=가격 높은순, title=이름순."></select>
+      </div>
+      <div class="col-4 col-md-auto d-flex gap-2">
+        <button class="btn btn-danger" type="submit">
+          <i class="bi bi-search" aria-hidden="true"></i> 검색
+        </button>
+        <button class="btn btn-outline-secondary" type="button" id="resetBtn" aria-label="검색 조건 초기화">
+          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <div class="row g-4">
+    <section class="col-lg-8">
+      <p id="listInfo" class="text-body-secondary small"></p>
+      <div id="list" class="row row-cols-1 row-cols-sm-2 g-3"></div>
+    </section>
+
+    <aside class="col-lg-4">
+      <div id="cartCard" class="card shadow-sm mb-3">
+        <div class="card-header fw-semibold">
+          <i class="bi bi-cart3" aria-hidden="true"></i> 장바구니
+        </div>
+        <ul id="cartList" class="list-group list-group-flush"></ul>
+        <div class="card-footer d-flex justify-content-between fw-bold">
+          <span>합계</span><span id="cartTotal">0원</span>
+        </div>
+      </div>
+
+      <!-- ▼ 선언형 WebMCP 툴 2: 담기 / 수량 변경 / 제거 (수량 0 = 제거) -->
+      <form id="cartForm" class="card card-body shadow-sm mb-3"
+            data-toolname="set_cart_item"
+            tooldescription="장바구니의 특정 게임팩 수량을 지정한다. 담기·수량 변경·제거를 모두 처리하며 수량 0 은 제거를 뜻한다. gameId 를 모르면 list_games 를 먼저 호출한다.">
+        <span class="ai-badge"><i class="bi bi-robot" aria-hidden="true"></i> AI가 입력했습니다 — 확인 후 제출하세요</span>
+        <h2 class="h6 mb-3"><i class="bi bi-box-seam" aria-hidden="true"></i> 장바구니 수량 지정</h2>
+        <div class="mb-2">
+          <label class="form-label small mb-1" for="c-game">상품</label>
+          <select class="form-select" id="c-game" name="gameId" required
+                  toolparamdescription="게임팩의 id. list_games 가 반환하는 id 값을 그대로 쓴다."></select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1" for="c-qty">수량 (0 = 제거)</label>
+          <input class="form-control" id="c-qty" type="number" name="qty" value="1" min="0" max="99" step="1" required
+                 toolparamdescription="담을 수량. 0 을 넣으면 장바구니에서 제거한다. 재고를 넘으면 거절된다.">
+        </div>
+        <button class="btn btn-dark w-100" type="submit">
+          <i class="bi bi-cart-plus" aria-hidden="true"></i> 장바구니에 적용
+        </button>
+      </form>
+
+      <!-- ▼ 선언형 WebMCP 툴 3: 결제 (데모) -->
+      <form id="checkoutForm" class="card card-body shadow-sm"
+            data-toolname="checkout"
+            tooldescription="장바구니를 데모 결제한다. 실제 결제는 일어나지 않는다. 폼이 채워진 뒤 사용자가 직접 결제 버튼을 눌러야 주문이 확정된다.">
+        <span class="ai-badge"><i class="bi bi-robot" aria-hidden="true"></i> AI가 입력했습니다 — 확인 후 제출하세요</span>
+        <h2 class="h6 mb-3">
+          <i class="bi bi-credit-card" aria-hidden="true"></i> 결제
+          <span class="badge text-bg-secondary">데모</span>
+        </h2>
+        <div class="mb-2">
+          <label class="form-label small mb-1" for="o-buyer">주문자</label>
+          <input class="form-control" id="o-buyer" name="buyer" required toolparamdescription="주문자 이름.">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1" for="o-address">배송지</label>
+          <input class="form-control" id="o-address" name="address" required toolparamdescription="배송받을 주소.">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1" for="o-method">결제수단</label>
+          <select class="form-select" id="o-method" name="method"
+                  toolparamdescription="결제수단. card=신용카드, transfer=계좌이체, point=포인트.">
+            <option value="card">신용카드</option>
+            <option value="transfer">계좌이체</option>
+            <option value="point">포인트</option>
+          </select>
+        </div>
+        <button class="btn btn-danger w-100" type="submit">
+          <i class="bi bi-shield-lock" aria-hidden="true"></i> 결제하기
+        </button>
+        <p class="form-text mb-0">카드번호는 받지 않습니다. 가짜 주문번호만 발급됩니다.</p>
+      </form>
+
+      <div id="orderResult" class="mt-3"></div>
+    </aside>
+  </div>
+</main>
+
+<script type="module">
+import { GAMES, SORTS, won } from './shop.js'
+
+const $ = s => document.querySelector(s)
+const el = (tag, cls, html) => Object.assign(document.createElement(tag), { className: cls ?? '', innerHTML: html ?? '' })
+
+// touched 이름 → 하이라이트할 엘리먼트
+const REGION = {
+  filters: () => [$('#searchForm')],
+  list:    () => [$('#list')],
+  cart:    () => [$('#cartCard')],
+  order:   () => [$('#orderResult')],
+}
+
+// ---------- 서버로 보내는 유일한 변경 경로 ----------
+async function act(action, args, by = 'human') {
+  const r = await fetch('/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action, args, by }),
+  })
+  return r.json()          // { ok, text } — 화면 갱신은 SSE 가 담당
+}
+
+// ---------- 렌더 ----------
+function render(s) {
+  // 필터 입력: 포커스 중인 칸은 건드리지 않는다(타이핑 중 덮어쓰기 방지).
+  // 단 MCP 가 바꾼 경우(touched 에 filters)에는 강제로 반영한다.
+  const force = s.touched.includes('filters')
+  for (const [sel, v] of [['#f-name', s.filters.name], ['#f-after', s.filters.after],
+                          ['#f-before', s.filters.before], ['#f-sort', s.filters.sort]]) {
+    const n = $(sel)
+    if ((force || n !== document.activeElement) && n.value !== v) n.value = v
+  }
+
+  $('#listInfo').textContent =
+    `${s.games.length}개 / 전체 ${GAMES.length}개 · 정렬: ${SORTS[s.filters.sort]}` +
+    (s.filters.name ? ` · "${s.filters.name}"` : '') +
+    (s.filters.after || s.filters.before ? ` · 발매 ${s.filters.after || '처음'} ~ ${s.filters.before || '지금'}` : '')
+
+  $('#list').replaceChildren(...(s.games.length ? s.games.map(g => {
+    const col = el('div', 'col')
+    col.dataset.game = g.id
+    col.innerHTML = `
+      <div class="card h-100 shadow-sm ${g.stock ? '' : 'sold-out'}">
+        <div class="card-body">
+          <img class="cover mb-2" src="${g.cover}" alt="${g.title} 패키지 이미지" loading="lazy">
+          <h3 class="h6 card-title">${g.title}</h3>
+          <p class="card-text small text-body-secondary mb-2">
+            ${g.genre} · ${g.released} 발매<br>
+            ${g.stock ? `재고 ${g.stock}개` : '<span class="text-danger fw-semibold">품절</span>'}
+          </p>
+          <p class="fw-bold mb-3">${won(g.price)}</p>
+          <button class="btn btn-sm btn-outline-danger w-100" ${g.stock ? '' : 'disabled'}>담기</button>
+        </div>
+      </div>`
+    const cur = s.lines.find(l => l.id === g.id)?.qty ?? 0
+    col.querySelector('button').onclick = () => run('set_cart_item', { gameId: g.id, qty: cur + 1 })
+    return col
+  }) : [el('div', 'col-12 text-body-secondary', '조건에 맞는 게임팩이 없습니다.')]))
+
+  $('#cartTotal').textContent = won(s.total)
+  $('#cartList').replaceChildren(...(s.lines.length ? s.lines.map(l => {
+    const li = el('li', 'list-group-item d-flex justify-content-between align-items-center gap-2')
+    li.innerHTML = `
+      <img class="thumb" src="${l.cover}" alt="" loading="lazy">
+      <span class="small flex-grow-1">${l.title}<br>
+        <span class="text-body-secondary">${won(l.price)} × ${l.qty} = ${won(l.subtotal)}</span></span>
+      <span class="btn-group btn-group-sm flex-shrink-0">
+        <button class="btn btn-outline-secondary" aria-label="${l.title} 수량 줄이기">
+          <i class="bi bi-dash-lg" aria-hidden="true"></i></button>
+        <button class="btn btn-outline-secondary" aria-label="${l.title} 수량 늘리기">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+        <button class="btn btn-outline-danger" aria-label="${l.title} 삭제">
+          <i class="bi bi-trash3" aria-hidden="true"></i></button>
+      </span>`
+    const [minus, plus, del] = li.querySelectorAll('button')
+    minus.onclick = () => run('set_cart_item', { gameId: l.id, qty: l.qty - 1 })
+    plus.onclick  = () => run('set_cart_item', { gameId: l.id, qty: l.qty + 1 })
+    del.onclick   = () => run('set_cart_item', { gameId: l.id, qty: 0 })
+    return li
+  }) : [el('li', 'list-group-item text-body-secondary small', '비어 있습니다.')]))
+
+  $('#orderResult').replaceChildren(...(s.order ? [el('div', 'alert alert-success', `
+    <h3 class="h6"><i class="bi bi-bag-check-fill" aria-hidden="true"></i> 주문 완료 (데모)</h3>
+    <p class="mb-1 small">주문번호 <strong>${s.order.no}</strong><br>
+      ${s.order.buyer} · ${s.order.address}<br>
+      ${s.order.lines.map(l => `${l.title} × ${l.qty}`).join('<br>')}</p>
+    <p class="mb-0 fw-bold">결제금액 ${won(s.order.total)}</p>`)] : []))
+
+  highlight(s)
+}
+
+/** 서버측 MCP 가 바꾼 영역만 표시한다 (사람·WebMCP 조작은 touched 가 빈 배열) */
+function highlight(s) {
+  if (!s.touched.length) return
+  const nodes = s.touched.flatMap(t =>
+    REGION[t]?.() ?? [...document.querySelectorAll(`[data-game="${t.replace(/^game-/, '')}"] .card`)])
+  for (const n of nodes.filter(Boolean)) {
+    n.classList.add('mcp-touched')
+    setTimeout(() => n.classList.remove('mcp-touched'), 3400)
+  }
+  if (s.note) {
+    $('#toast').textContent = '🤖 ' + s.note
+    $('#toast').classList.add('show')
+    clearTimeout(highlight.t)
+    highlight.t = setTimeout(() => $('#toast').classList.remove('show'), 3400)
+  }
+}
+
+/** 사람 조작 — 실패하면 인라인이 아니라 토스트로 알린다 (alert 은 에이전트 흐름을 멈춘다) */
+async function run(action, args, by = 'human') {
+  const r = await act(action, args, by)
+  if (!r.ok) {
+    $('#toast').textContent = '⚠ ' + r.text.replace(/^(실패|결제 실패): /, '')
+    $('#toast').classList.add('show')
+    clearTimeout(highlight.t)
+    highlight.t = setTimeout(() => $('#toast').classList.remove('show'), 3400)
+  }
+  return r
+}
+
+// ---------- 폼 채우기 ----------
+$('#f-sort').replaceChildren(...Object.entries(SORTS).map(([v, label]) => new Option(label, v)))
+// option 을 disabled 로 두면 안 된다 — HTML 스펙상 "선택됐지만 disabled 인 option" 은
+// FormData 엔트리 목록에서 빠지므로 gameId 가 undefined 로 도착한다.
+$('#c-game').replaceChildren(...GAMES.map(g =>
+  new Option(`${g.title} — ${won(g.price)}${g.stock ? '' : ' (품절)'}`, g.id)))
+
+/**
+ * 에이전트가 호출한 제출일 때만 결과를 되돌려준다.
+ * respondWith 는 preventDefault 처럼 **이벤트 디스패치 중 동기적으로** 호출해야 한다.
+ * 핸들러를 async 로 만들어 await 뒤에 부르면 invocation 이 Error 로 끝난다.
+ * 대신 인자로 프로미스를 받으므로, 프로미스를 그대로 넘기면 된다.
+ */
+const reply = (e, promise) => { if (e.agentInvoked) e.respondWith(promise.then(r => r.text)) }
+
+const source = e => e.agentInvoked ? 'webmcp' : 'human'
+
+// ---------- 폼 제출 = WebMCP 툴 실행 (핸들러는 반드시 동기) ----------
+$('#searchForm').addEventListener('submit', e => {
+  e.preventDefault()
+  reply(e, run('search', Object.fromEntries(new FormData(e.target)), source(e)))
+})
+
+$('#resetBtn').addEventListener('click', () =>
+  run('search', { name: '', after: '', before: '', sort: 'newest' }))
+
+$('#cartForm').addEventListener('submit', e => {
+  e.preventDefault()
+  const f = Object.fromEntries(new FormData(e.target))
+  reply(e, run('set_cart_item', { gameId: f.gameId, qty: Number(f.qty) }, source(e)))
+})
+
+$('#checkoutForm').addEventListener('submit', e => {
+  e.preventDefault()
+  // form.reset() 을 부르면 안 된다 — 실행 중인 선언형 툴이 Canceled 되어 결과가 유실된다.
+  reply(e, run('checkout', Object.fromEntries(new FormData(e.target)), source(e)))
+})
+
+// ---------- 서버 상태 구독 ----------
+const es = new EventSource('/events')
+es.onmessage = ev => render(JSON.parse(ev.data))
+es.onopen = () => {
+  $('#sseBadge').innerHTML = '<i class="bi bi-broadcast" aria-hidden="true"></i> 서버 연결됨'
+  $('#sseBadge').className = 'badge text-bg-success'
+}
+es.onerror = () => {
+  $('#sseBadge').innerHTML = '<i class="bi bi-plug" aria-hidden="true"></i> 서버 끊김'
+  $('#sseBadge').className = 'badge text-bg-danger'
+}
+
+// ---------- WebMCP: 선언형 툴 등록은 마지막에 ----------
+const mc = document.modelContext
+$('#mcpBadge').innerHTML = mc
+  ? '<i class="bi bi-plug-fill" aria-hidden="true"></i> WebMCP 연결됨'
+  : '<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> WebMCP 미지원'
+$('#mcpBadge').className = 'badge ' + (mc ? 'text-bg-success' : 'text-bg-warning')
+$('#mcpHelp').hidden = !!mc
+
+if (mc) {
+  // execute 는 평문 문자열을 반환한다 (Chrome 명령형 API 문서 계약)
+  const readOnly = { readOnlyHint: true }
+
+  mc.registerTool({
+    name: 'list_games',
+    title: '게임팩 목록',
+    description: '판매 중인 게임팩 전체를 id·제목·발매일·가격·재고와 함께 반환한다. set_cart_item 에 넘길 gameId 를 확인할 때 사용한다.',
+    annotations: readOnly,
+    inputSchema: { type: 'object', properties: {} },
+    execute: async () => (await act('list_games', {})).text,
+  }).catch(console.error)
+
+  mc.registerTool({
+    name: 'view_cart',
+    title: '장바구니 보기',
+    description: '현재 장바구니 항목과 합계를 반환한다.',
+    annotations: readOnly,
+    inputSchema: { type: 'object', properties: {} },
+    execute: async () => (await act('view_cart', {})).text,
+  }).catch(console.error)
+}
+
+// 브라우저는 폼이 DOM 에 들어오는 시점에 스키마를 합성한다. 정렬·상품 select 를 JS 로 채우는데
+// type="module" 은 defer 라서 HTML 에 toolname 을 두면 "빈 select" 로 합성돼 enum 이 [] 가 된다.
+// 옵션을 채우고 submit 리스너까지 붙인 뒤 toolname 을 달아 툴을 만든다.
+for (const f of document.querySelectorAll('form[data-toolname]')) {
+  f.setAttribute('toolname', f.dataset.toolname)
+}
+</script>
+</body>
+</html>
