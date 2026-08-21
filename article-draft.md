@@ -1,3 +1,24 @@
+<!-- ─────────────────────────────────────────────────────────────
+  벨로그 발행 방법
+
+  1. 이 파일 전체를 복사해 벨로그 마크다운 에디터에 붙여넣는다
+     (맨 위 이 주석 블록은 붙여넣어도 렌더링되지 않으니 그냥 둬도 된다)
+  2. 아래 5줄을 찾아 각각 그 자리에 이미지를 드래그해 올린다.
+     드래그하면 벨로그가 ![](https://velog.velcdn.com/...) 을 끼워 넣으니
+     원래 ./screenshots/... 로 되어 있는 줄은 지운다.
+
+     ① ./screenshots/01-shop.png            겜팩샵 첫 화면        ← 썸네일로도 지정
+     ② ./screenshots/02-architecture.png    아키텍처 다이어그램
+     ③ ./screenshots/03-html-to-schema.png  HTML → JSON Schema
+     ④ ./screenshots/04-webmcp-pending-form.png  멈춘 결제 폼
+     ⑤ ./screenshots/05-mcp-sync.png        외부 MCP 호출 동기화
+
+     파일 위치: web-mcp-demo/screenshots/
+
+  3. 제목: [SSAF{IT}] <form> 태그 하나로 AI 툴 만들기 — WebMCP 직접 써본 후기
+     태그 추천: WebMCP, MCP, AI에이전트, 프론트엔드, 웹표준
+───────────────────────────────────────────────────────────── -->
+
 # [SSAF{IT}] `<form>` 태그 하나로 AI 툴 만들기 — WebMCP 직접 써본 후기
 
 안녕하세요! 요즘 Claude Code나 Cursor 같은 AI 에이전트, 다들 한 번씩은 써보고 계실 텐데요.
@@ -164,13 +185,13 @@ document.modelContext.registerTool({
 
 > 🎮 **[eomgerm/web-mcp-demo](https://github.com/eomgerm/web-mcp-demo)** — `npm install && npm start` 하면 바로 돌아갑니다
 
-![겜팩샵 첫 화면](https://raw.githubusercontent.com/eomgerm/web-mcp-demo/master/screenshots/01-shop.png)
+![겜팩샵 첫 화면](./screenshots/01-shop.png)
 
 우측 상단 배지 두 개가 이 데모의 핵심입니다. `서버 연결됨`은 SSE가 붙었다는 뜻이고, `WebMCP 연결됨`은 이 페이지가 브라우저 에이전트에게 툴을 노출하고 있다는 뜻입니다.
 
 ## 1. 세 갈래 입력, 하나의 상태
 
-![겜팩샵 아키텍처 — 세 갈래 입력이 state.js 한 곳으로 모이고 SSE로 브로드캐스트된다](https://raw.githubusercontent.com/eomgerm/web-mcp-demo/master/screenshots/02-architecture.png)
+![겜팩샵 아키텍처 — 세 갈래 입력이 state.js 한 곳으로 모이고 SSE로 브로드캐스트된다](./screenshots/02-architecture.png)
 
 핵심은 **모든 변경이 `state.js` 한 곳을 지난다**는 겁니다. 사람이 버튼을 누르든, 브라우저 에이전트가 폼을 채우든, 외부 Claude Code가 툴을 호출하든 전부 같은 함수로 들어갑니다.
 
@@ -209,7 +230,7 @@ apply(action, args, by)   // by: 'human' | 'webmcp' | 'mcp'
 }
 ```
 
-![HTML 속성이 그대로 JSON Schema가 되는 과정](https://raw.githubusercontent.com/eomgerm/web-mcp-demo/master/screenshots/03-html-to-schema.png)
+![HTML 속성이 그대로 JSON Schema가 되는 과정](./screenshots/03-html-to-schema.png)
 
 제가 JSON을 쓴 적이 없습니다. 브라우저가 HTML을 보고 만들어준 겁니다.
 
@@ -231,7 +252,7 @@ DevTools의 **Application → WebMCP** 패널을 열면 이 목록을 눈으로 
 4. 사람이 내용을 확인하고 결제 버튼을 누른다
 5. 그 시점에 결과가 에이전트에게 돌아간다
 
-![에이전트가 결제 폼을 채우고 사람 앞에서 멈춘 순간](https://raw.githubusercontent.com/eomgerm/web-mcp-demo/master/screenshots/04-webmcp-pending-form.png)
+![에이전트가 결제 폼을 채우고 사람 앞에서 멈춘 순간](./screenshots/04-webmcp-pending-form.png)
 
 빨간 테두리와 배지, 그리고 은은하게 뛰고 있는 결제 버튼까지 전부 CSS입니다. 주문자와 배송지는 에이전트가 채웠고, 이 상태로 **가만히 멈춰서 사람을 기다립니다.**
 
@@ -268,7 +289,7 @@ form:tool-form-active { outline: 3px solid #e60012; }   /* 에이전트가 채�
 
 아래는 브라우저를 열어둔 채 **밖에서** MCP 클라이언트로 `set_cart_item`을 호출한 직후의 화면입니다. 이 탭에서는 아무도 아무것도 누르지 않았습니다.
 
-![외부 MCP 호출 직후 브라우저가 즉시 따라온 화면](https://raw.githubusercontent.com/eomgerm/web-mcp-demo/master/screenshots/05-mcp-sync.png)
+![외부 MCP 호출 직후 브라우저가 즉시 따라온 화면](./screenshots/05-mcp-sync.png)
 
 상단에 `MCP: 슈퍼 마리오 오디세이 × 3` 토스트가 뜨고 장바구니에만 빨간 테두리가 붙었습니다. 검색 결과 목록은 안 바뀌었으니 테두리도 없고요. 서버가 "이번에 바뀐 건 `cart`야"라고 알려준 그대로입니다.
 
