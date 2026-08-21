@@ -1,0 +1,62 @@
+{
+  "name": "search_games",
+  "description": "게임팩을 이름·발매일 범위로 검색하고 정렬 순서를 지정한다. 폼이 채워지면 사용자가 검색 버튼을 눌러 확정하며, 그때 결과 목록이 반환된다.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "게임 제목 부분 일치 검색어(한국어). 전체 목록을 보려면 비워 둔다."
+      },
+      "after": {
+        "type": "string",
+        "format": "date",
+        "description": "이 날짜 이후(포함)에 발매된 게임만. YYYY-MM-DD. (Dates MUST be provided in 'YYYY-MM-DD' format.)"
+      },
+      "before": {
+        "type": "string",
+        "format": "date",
+        "description": "이 날짜 이전(포함)에 발매된 게임만. YYYY-MM-DD. (Dates MUST be provided in 'YYYY-MM-DD' format.)"
+      },
+      "sort": {
+        "type": "string",
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "newest",
+            "title": "최신순"
+          },
+          {
+            "type": "string",
+            "const": "oldest",
+            "title": "오래된순"
+          },
+          {
+            "type": "string",
+            "const": "price_asc",
+            "title": "가격 낮은순"
+          },
+          {
+            "type": "string",
+            "const": "price_desc",
+            "title": "가격 높은순"
+          },
+          {
+            "type": "string",
+            "const": "title",
+            "title": "이름순"
+          }
+        ],
+        "enum": [
+          "newest",
+          "oldest",
+          "price_asc",
+          "price_desc",
+          "title"
+        ],
+        "description": "정렬 기준. newest=최신순, oldest=오래된순, price_asc=가격 낮은순, price_desc=가격 높은순, title=이름순."
+      }
+    },
+    "required": []
+  }
+}
